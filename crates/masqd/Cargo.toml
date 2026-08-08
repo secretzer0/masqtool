@@ -1,0 +1,7 @@
+[package]
+name = "masqd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+masq-core = { path = "../masq-core" }

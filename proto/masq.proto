@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package masq.v1;
+
+service Control {
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  rpc Watch(WatchRequest) returns (stream Desired);
+  rpc Report(ReportRequest) returns (ReportResponse);
+}
+
+message EnrollRequest {
+  string node_name = 1;
+  string otp = 2;
+  bytes csr = 3;
+}
+
+message EnrollResponse {
+  bytes cert = 1;
+  bytes ca = 2;
+}
+
+message WatchRequest {
+  string node_name = 1;
+  uint64 have_version = 2;
+}
+
+message Desired {
+  uint64 version = 1;
+  string nft_ruleset = 2;
+}
+
+message ReportRequest {
+  string node_name = 1;
+  uint64 applied_version = 2;
+  bool ok = 3;
+  string detail = 4;
+}
+
+message ReportResponse {}

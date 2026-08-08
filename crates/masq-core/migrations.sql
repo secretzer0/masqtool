@@ -1,0 +1,24 @@
+CREATE TABLE IF NOT EXISTS nodes(
+  name TEXT PRIMARY KEY,
+  version INTEGER NOT NULL DEFAULT 0,
+  wan_if TEXT NOT NULL DEFAULT 'wan0',
+  cert_fp TEXT,
+  last_seen INTEGER,
+  applied_version INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS rules(
+  id INTEGER PRIMARY KEY,
+  node TEXT NOT NULL,
+  proto TEXT NOT NULL,
+  saddr TEXT NOT NULL,
+  sport INTEGER,
+  daddr TEXT NOT NULL,
+  dport INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS tokens(
+  otp TEXT PRIMARY KEY,
+  node TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);

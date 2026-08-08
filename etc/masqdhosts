@@ -1,8 +1,0 @@
-# This file is in the format -- host-ip user:user...:
-# The Final ":" is required to be parsed correctly.
-# Also Not the blank space after the ip address.
-# This file autherizes other users to make masquerade updates.
-# Not even root can make the update, if his name is not on this list.
-127.0.0.1 root:melhiser:
-200.10.1.3 root:melhiser:
-200.10.4.2 root:melhiser:
