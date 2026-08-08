@@ -39,6 +39,20 @@ fn flags(a: &[String]) -> HashMap<String, String> {
     m
 }
 
+fn generate_csr(name: &str) -> Result<(String, String)> {
+    use rcgen::{
+        CertificateParams, DnType, ExtendedKeyUsagePurpose, KeyPair, KeyUsagePurpose, SanType,
+    };
+    let key = KeyPair::generate()?;
+    let mut p = CertificateParams::new(vec![name.to_string()])?;
+    p.distinguished_name.push(DnType::CommonName, name);
+    p.subject_alt_names = vec![SanType::DnsName(name.try_into()?)];
+    p.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+    p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
+    let csr = p.serialize_request(&key)?;
+    Ok((key.serialize_pem(), csr.pem()?))
+}
+
 fn write_secret(path: &str, data: &[u8]) -> Result<()> {
     fs::write(path, data)?;
     let mut p = fs::metadata(path)?.permissions();
@@ -79,6 +93,8 @@ async fn enroll(a: &[String]) -> Result<()> {
         .unwrap_or_else(|| "/var/lib/masqd".into());
     fs::create_dir_all(&dir)?;
 
+    let (key_pem, csr_pem) = generate_csr(name)?;
+
     let ca = fs::read(ca_path)?;
     let tls = ClientTlsConfig::new()
         .ca_certificate(Certificate::from_pem(&ca))
@@ -92,15 +108,16 @@ async fn enroll(a: &[String]) -> Result<()> {
         .enroll(Request::new(EnrollRequest {
             node_name: name.clone(),
             otp: token.clone(),
+            csr: csr_pem.into_bytes(),
         }))
         .await?
         .into_inner();
 
-    write_secret(&format!("{dir}/cert.pem"), &resp.cert)?;
-    write_secret(&format!("{dir}/key.pem"), &resp.key)?;
+    write_secret(&format!("{dir}/key.pem"), key_pem.as_bytes())?;
+    fs::write(format!("{dir}/cert.pem"), &resp.cert)?;
     fs::write(format!("{dir}/ca.pem"), &resp.ca)?;
     fs::write(format!("{dir}/name"), name)?;
-    println!("enrolled {name}; credentials in {dir}");
+    println!("enrolled {name}; key stayed local, cert signed by master ({dir})");
     Ok(())
 }
 

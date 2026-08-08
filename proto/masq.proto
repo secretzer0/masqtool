@@ -11,17 +11,19 @@ service Control {
   rpc Report(ReportRequest) returns (ReportResponse);
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
   rpc AddRule(AddRuleRequest) returns (AddRuleResponse);
+  rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
+  rpc DeleteRule(DeleteRuleRequest) returns (DeleteRuleResponse);
 }
 
 message EnrollRequest {
   string node_name = 1;
   string otp = 2;
+  bytes csr = 3;
 }
 
 message EnrollResponse {
   bytes cert = 1;
-  bytes key = 2;
-  bytes ca = 3;
+  bytes ca = 2;
 }
 
 message WatchRequest {
@@ -66,5 +68,30 @@ message AddRuleRequest {
 }
 
 message AddRuleResponse {
+  uint64 version = 1;
+}
+
+message ListRulesRequest {
+  string node = 1;
+}
+
+message RuleInfo {
+  uint64 id = 1;
+  string proto = 2;
+  string saddr = 3;
+  optional uint32 sport = 4;
+  string daddr = 5;
+  optional uint32 dport = 6;
+}
+
+message ListRulesResponse {
+  repeated RuleInfo rules = 1;
+}
+
+message DeleteRuleRequest {
+  uint64 id = 1;
+}
+
+message DeleteRuleResponse {
   uint64 version = 1;
 }

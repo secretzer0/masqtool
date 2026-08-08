@@ -40,15 +40,18 @@ Working now (verified end-to-end over loopback with real mTLS):
 - `masq-core` — data model, SQLite store, nftables renderer (unit tested;
   rendered ruleset validated with `nft -c`).
 - `masqtoold` — control plane. Owns the only SQLite DB. gRPC over TLS:
-  `Enroll` (server-TLS, OTP-gated, issues the agent a CA-signed client cert),
-  `Watch`/`Report` and operator `ListNodes`/`AddRule` (mTLS). Plus a local
-  admin CLI (`init`, `ca-init`, `enroll-token`, `add-rule`, `render`, `nodes`).
-- `masqd` — edge agent. mTLS client only, no DB. Enrolls with an OTP, watches
-  for new ruleset versions, keeps a local clone (`current.nft` + `version`),
-  applies via `nft -f`, reports the applied version, and boots from the local
-  clone when the master is unreachable, reconnecting on its own.
-- `masqtool` — operator TUI (ratatui). mTLS client only, no DB; reads node
-  state via `ListNodes`.
+  `Enroll` (server-TLS, OTP-gated, signs the agent's CSR into a client cert),
+  `Watch`/`Report` for agents and `ListNodes`/`AddRule`/`ListRules`/`DeleteRule`
+  for the operator (all mTLS). Plus a local admin CLI (`init`, `ca-init`,
+  `enroll-token`, `add-rule`, `render`, `nodes`).
+- `masqd` — edge agent. mTLS client only, no DB. At enrollment it generates its
+  own keypair and sends only a CSR, so the private key never leaves the node.
+  It watches for new ruleset versions, keeps a local clone (`current.nft` +
+  `version`), applies via `nft -f`, reports the applied version, and boots from
+  the local clone when the master is unreachable, reconnecting on its own.
+- `masqtool` — operator TUI (ratatui). mTLS client only, no DB. Node/rule
+  dashboard with live editing: `a` adds a rule to the selected node, `d`
+  deletes the selected rule; version bumps stream to agents automatically.
 
 The DB lives only where `masqtoold` runs. `masqd` and `masqtool` never touch
 it — they speak gRPC.
@@ -80,12 +83,11 @@ $B/masqtool --master MASTER:9444 --dir $DIR
 
 ## Roadmap / known simplifications
 
-- Enrollment issues the client key server-side over the OTP-gated TLS channel.
-  Upgrade path: CSR-based enrollment so the private key never leaves the agent.
 - `Watch` polls the DB every 3s. Upgrade path: in-process notify on write.
-- No per-CN authorization yet (any CA-signed cert may call any Control RPC).
-- The TUI is read-only (node dashboard); rule editing is `masqtoold add-rule`
-  or the `AddRule` RPC.
+- No per-CN authorization yet (any CA-signed cert may call any Control RPC);
+  the operator and agents are distinguished only by their cert CN, not enforced.
+- Enrollment ships the CA to the agent in the response; the operator still
+  copies `ca.pem` out-of-band to bootstrap trust for the first call.
 
 ## Build
 

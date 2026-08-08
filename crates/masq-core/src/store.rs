@@ -90,6 +90,41 @@ impl Store {
         Ok(())
     }
 
+    pub fn list_rules(&self, node: &str) -> rusqlite::Result<Vec<(u64, Rule)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id,proto,saddr,sport,daddr,dport FROM rules WHERE node=?1 ORDER BY id",
+        )?;
+        let rows = stmt.query_map(params![node], |row| {
+            let id: u64 = row.get(0)?;
+            let proto: String = row.get(1)?;
+            Ok((
+                id,
+                Rule {
+                    proto: Proto::parse(&proto).unwrap_or(Proto::All),
+                    saddr: row.get(2)?,
+                    sport: row.get(3)?,
+                    daddr: row.get(4)?,
+                    dport: row.get(5)?,
+                },
+            ))
+        })?;
+        rows.collect()
+    }
+
+    pub fn delete_rule(&self, id: u64) -> rusqlite::Result<u64> {
+        let node: Option<String> = self
+            .conn
+            .query_row("SELECT node FROM rules WHERE id=?1", params![id], |r| r.get(0))
+            .ok();
+        let node = match node {
+            Some(n) => n,
+            None => return Ok(0),
+        };
+        self.conn
+            .execute("DELETE FROM rules WHERE id=?1", params![id])?;
+        self.bump(&node)
+    }
+
     pub fn node_status(&self) -> rusqlite::Result<Vec<(String, u64, u64, i64)>> {
         let mut stmt = self.conn.prepare(
             "SELECT name,version,applied_version,COALESCE(last_seen,0) FROM nodes ORDER BY name",
@@ -119,6 +154,27 @@ impl Store {
 mod tests {
     use super::*;
     use crate::model::Proto;
+
+    #[test]
+    fn list_and_delete_rules() {
+        let s = Store::open(":memory:").unwrap();
+        let mk = |dp| Rule {
+            proto: Proto::Tcp,
+            saddr: "0.0.0.0/0".into(),
+            sport: None,
+            daddr: "0.0.0.0/0".into(),
+            dport: Some(dp),
+        };
+        s.add_rule("e", &mk(22)).unwrap();
+        s.add_rule("e", &mk(80)).unwrap();
+        let rules = s.list_rules("e").unwrap();
+        assert_eq!(rules.len(), 2);
+        let first = rules[0].0;
+        let v = s.delete_rule(first).unwrap();
+        assert!(v >= 3);
+        assert_eq!(s.list_rules("e").unwrap().len(), 1);
+        assert_eq!(s.delete_rule(9_999_999).unwrap(), 0);
+    }
 
     #[test]
     fn add_and_read_back() {

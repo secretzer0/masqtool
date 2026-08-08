@@ -11,8 +11,9 @@ use masq_core::{nft, store::Store};
 use masq_proto::v1::control_server::{Control, ControlServer};
 use masq_proto::v1::enrollment_server::{Enrollment, EnrollmentServer};
 use masq_proto::v1::{
-    AddRuleRequest, AddRuleResponse, Desired, EnrollRequest, EnrollResponse, ListNodesRequest,
-    ListNodesResponse, NodeStatus, ReportRequest, ReportResponse, WatchRequest,
+    AddRuleRequest, AddRuleResponse, DeleteRuleRequest, DeleteRuleResponse, Desired, EnrollRequest,
+    EnrollResponse, ListNodesRequest, ListNodesResponse, ListRulesRequest, ListRulesResponse,
+    NodeStatus, ReportRequest, ReportResponse, RuleInfo, WatchRequest,
 };
 use rand::Rng;
 use tokio::sync::mpsc;
@@ -95,11 +96,12 @@ impl Enrollment for EnrollSvc {
             return Err(Status::permission_denied("invalid or expired otp"));
         }
         s.ensure_node(&r.node_name).map_err(err)?;
-        let leaf =
-            certs::client_cert(&self.ca, &r.node_name).map_err(|e| Status::internal(e.to_string()))?;
+        let csr_pem =
+            String::from_utf8(r.csr).map_err(|_| Status::invalid_argument("csr not utf-8"))?;
+        let cert = certs::sign_csr(&self.ca, &csr_pem)
+            .map_err(|e| Status::invalid_argument(format!("bad csr: {e}")))?;
         Ok(Response::new(EnrollResponse {
-            cert: leaf.cert_pem.into_bytes(),
-            key: leaf.key_pem.into_bytes(),
+            cert: cert.into_bytes(),
             ca: self.ca.cert_pem.clone().into_bytes(),
         }))
     }
@@ -189,6 +191,38 @@ impl Control for ControlSvc {
         let s = Store::open(&self.db).map_err(err)?;
         let v = s.add_rule(&r.node, &rule).map_err(err)?;
         Ok(Response::new(AddRuleResponse { version: v }))
+    }
+
+    async fn list_rules(
+        &self,
+        req: Request<ListRulesRequest>,
+    ) -> Result<Response<ListRulesResponse>, Status> {
+        let r = req.into_inner();
+        let s = Store::open(&self.db).map_err(err)?;
+        let rules = s
+            .list_rules(&r.node)
+            .map_err(err)?
+            .into_iter()
+            .map(|(id, rule)| RuleInfo {
+                id,
+                proto: rule.proto.as_str().to_string(),
+                saddr: rule.saddr,
+                sport: rule.sport.map(|v| v as u32),
+                daddr: rule.daddr,
+                dport: rule.dport.map(|v| v as u32),
+            })
+            .collect();
+        Ok(Response::new(ListRulesResponse { rules }))
+    }
+
+    async fn delete_rule(
+        &self,
+        req: Request<DeleteRuleRequest>,
+    ) -> Result<Response<DeleteRuleResponse>, Status> {
+        let r = req.into_inner();
+        let s = Store::open(&self.db).map_err(err)?;
+        let v = s.delete_rule(r.id).map_err(err)?;
+        Ok(Response::new(DeleteRuleResponse { version: v }))
     }
 }
 

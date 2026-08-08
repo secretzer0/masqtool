@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 masq-proto.workspace = true
+rcgen.workspace = true
 tokio.workspace = true
 tonic.workspace = true
 prost.workspace = true

@@ -1,6 +1,6 @@
 use rcgen::{
-    BasicConstraints, Certificate, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa,
-    KeyPair, KeyUsagePurpose, SanType,
+    BasicConstraints, Certificate, CertificateParams, CertificateSigningRequestParams, DnType,
+    ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SanType,
 };
 
 #[derive(Clone)]
@@ -59,6 +59,13 @@ pub fn server_cert(ca: &Ca, name: &str) -> anyhow::Result<Leaf> {
 
 pub fn client_cert(ca: &Ca, name: &str) -> anyhow::Result<Leaf> {
     leaf(ca, name, ExtendedKeyUsagePurpose::ClientAuth)
+}
+
+pub fn sign_csr(ca: &Ca, csr_pem: &str) -> anyhow::Result<String> {
+    let (ca_cert, ca_key) = ca_material(ca)?;
+    let csr = CertificateSigningRequestParams::from_pem(csr_pem)?;
+    let cert = csr.signed_by(&ca_cert, &ca_key)?;
+    Ok(cert.pem())
 }
 
 #[cfg(test)]
