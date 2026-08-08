@@ -2,21 +2,26 @@ syntax = "proto3";
 
 package masq.v1;
 
-service Control {
+service Enrollment {
   rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+service Control {
   rpc Watch(WatchRequest) returns (stream Desired);
   rpc Report(ReportRequest) returns (ReportResponse);
+  rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  rpc AddRule(AddRuleRequest) returns (AddRuleResponse);
 }
 
 message EnrollRequest {
   string node_name = 1;
   string otp = 2;
-  bytes csr = 3;
 }
 
 message EnrollResponse {
   bytes cert = 1;
-  bytes ca = 2;
+  bytes key = 2;
+  bytes ca = 3;
 }
 
 message WatchRequest {
@@ -37,3 +42,29 @@ message ReportRequest {
 }
 
 message ReportResponse {}
+
+message ListNodesRequest {}
+
+message NodeStatus {
+  string name = 1;
+  uint64 version = 2;
+  uint64 applied_version = 3;
+  int64 last_seen = 4;
+}
+
+message ListNodesResponse {
+  repeated NodeStatus nodes = 1;
+}
+
+message AddRuleRequest {
+  string node = 1;
+  string proto = 2;
+  string saddr = 3;
+  optional uint32 sport = 4;
+  string daddr = 5;
+  optional uint32 dport = 6;
+}
+
+message AddRuleResponse {
+  uint64 version = 1;
+}

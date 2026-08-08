@@ -59,6 +59,45 @@ impl Store {
         rows.collect()
     }
 
+    pub fn ensure_node(&self, node: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("INSERT OR IGNORE INTO nodes(name) VALUES(?1)", params![node])?;
+        Ok(())
+    }
+
+    pub fn mint_token(&self, node: &str, otp: &str, expires: i64) -> rusqlite::Result<()> {
+        self.ensure_node(node)?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO tokens(otp,node,expires) VALUES(?1,?2,?3)",
+            params![otp, node, expires],
+        )?;
+        Ok(())
+    }
+
+    pub fn consume_token(&self, otp: &str, node: &str, now: i64) -> rusqlite::Result<bool> {
+        let n = self.conn.execute(
+            "DELETE FROM tokens WHERE otp=?1 AND node=?2 AND expires>?3",
+            params![otp, node, now],
+        )?;
+        Ok(n > 0)
+    }
+
+    pub fn set_applied(&self, node: &str, version: u64, now: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE nodes SET applied_version=?2, last_seen=?3 WHERE name=?1",
+            params![node, version, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn node_status(&self) -> rusqlite::Result<Vec<(String, u64, u64, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT name,version,applied_version,COALESCE(last_seen,0) FROM nodes ORDER BY name",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        rows.collect()
+    }
+
     pub fn cache(&self, node: &str, rs: &Ruleset) -> rusqlite::Result<()> {
         self.conn.execute("DELETE FROM rules WHERE node=?1", params![node])?;
         for r in &rs.rules {

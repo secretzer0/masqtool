@@ -4,4 +4,11 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-masq-core = { path = "../masq-core" }
+masq-proto.workspace = true
+tokio.workspace = true
+tonic.workspace = true
+prost.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+rustls.workspace = true
+anyhow.workspace = true

@@ -4,5 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-rusqlite = { version = "0.31", features = ["bundled"] }
-serde = { version = "1", features = ["derive"] }
+rusqlite.workspace = true
+serde.workspace = true
+rcgen.workspace = true
+anyhow.workspace = true

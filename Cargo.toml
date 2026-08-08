@@ -1,7 +1,24 @@
 [workspace]
 resolver = "2"
-members = ["crates/masq-core", "crates/masqtoold", "crates/masqd", "crates/masqtool"]
+members = ["crates/masq-core", "crates/masq-proto", "crates/masqtoold", "crates/masqd", "crates/masqtool"]
 
 [workspace.package]
 version = "2.0.0"
 edition = "2021"
+
+[workspace.dependencies]
+masq-core = { path = "crates/masq-core" }
+masq-proto = { path = "crates/masq-proto" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "signal"] }
+tonic = { version = "0.12", features = ["tls"] }
+prost = "0.13"
+tonic-build = "0.12"
+tokio-stream = "0.1"
+rcgen = { version = "0.13", features = ["pem", "x509-parser"] }
+rusqlite = { version = "0.31", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+ratatui = "0.28"
+crossterm = "0.28"
+rand = "0.8"
+rustls = { version = "0.23", features = ["ring"] }
+anyhow = "1"

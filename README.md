@@ -35,27 +35,57 @@ table — the direct successor to the 1996 tool's `ipfwadm -F -a masq`.
 
 ## Status
 
-Working now:
+Working now (verified end-to-end over loopback with real mTLS):
 
-- `masq-core` — data model, SQLite store, nftables renderer (unit tested).
-- `masqtoold` — CLI to init the DB, add rules, render and list nodes.
-- `masqd` — renders a node's cached ruleset and applies it via `nft`.
+- `masq-core` — data model, SQLite store, nftables renderer (unit tested;
+  rendered ruleset validated with `nft -c`).
+- `masqtoold` — control plane. Owns the only SQLite DB. gRPC over TLS:
+  `Enroll` (server-TLS, OTP-gated, issues the agent a CA-signed client cert),
+  `Watch`/`Report` and operator `ListNodes`/`AddRule` (mTLS). Plus a local
+  admin CLI (`init`, `ca-init`, `enroll-token`, `add-rule`, `render`, `nodes`).
+- `masqd` — edge agent. mTLS client only, no DB. Enrolls with an OTP, watches
+  for new ruleset versions, keeps a local clone (`current.nft` + `version`),
+  applies via `nft -f`, reports the applied version, and boots from the local
+  clone when the master is unreachable, reconnecting on its own.
+- `masqtool` — operator TUI (ratatui). mTLS client only, no DB; reads node
+  state via `ListNodes`.
 
-Next layer:
+The DB lives only where `masqtoold` runs. `masqd` and `masqtool` never touch
+it — they speak gRPC.
 
-- gRPC + mTLS transport (`proto/masq.proto` is the contract), OTP enrollment
-  issuing client certs, the agent watch/reconcile loop, and the ratatui TUI.
-
-## Local pipeline demo (no network yet)
+## Quick start
 
 ```
 cargo build --release
-DB=/tmp/masq.db
-./target/release/masqtoold init $DB
-./target/release/masqtoold add-rule $DB edge1 tcp 10.0.0.0/24 - 0.0.0.0/0 22
-./target/release/masqtoold render $DB edge1        # prints the nftables ruleset
-sudo ./target/release/masqd apply $DB edge1        # applies it (or --dry-run)
+B=./target/release
+DIR=/etc/masq
+
+$B/masqtoold init  $DIR/master.db
+$B/masqtoold ca-init $DIR                 # ca/server/operator certs
+
+# on the master:
+$B/masqtoold serve $DIR/master.db $DIR 0.0.0.0:9443 0.0.0.0:9444 &
+
+# enroll an edge node (copy $DIR/ca.pem to it first):
+OTP=$($B/masqtoold enroll-token $DIR/master.db edge1 | grep -oE '[0-9A-F]{8}')
+$B/masqd enroll --master MASTER:9443 --name edge1 --token $OTP --ca ca.pem --dir /var/lib/masqd
+
+# push a rule, agent applies it live:
+$B/masqtoold add-rule $DIR/master.db edge1 tcp 10.0.0.0/24 - 0.0.0.0/0 22
+sudo $B/masqd run --master MASTER:9444 --dir /var/lib/masqd
+
+# operator dashboard:
+$B/masqtool --master MASTER:9444 --dir $DIR
 ```
+
+## Roadmap / known simplifications
+
+- Enrollment issues the client key server-side over the OTP-gated TLS channel.
+  Upgrade path: CSR-based enrollment so the private key never leaves the agent.
+- `Watch` polls the DB every 3s. Upgrade path: in-process notify on write.
+- No per-CN authorization yet (any CA-signed cert may call any Control RPC).
+- The TUI is read-only (node dashboard); rule editing is `masqtoold add-rule`
+  or the `AddRule` RPC.
 
 ## Build
 
